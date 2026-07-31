@@ -55,28 +55,32 @@ class Auth implements Authenticable
      */
     public function requestAccessToken(array $params): array
     {
-        // Handle hex private key
-        if (isset($params['private_key'])) {
-            $this->privateKey = $params['private_key'];
-            $this->publicKey = $this->derivePublicKey($params['private_key']);
+        try {
+            // Handle hex private key
+            if (isset($params['private_key'])) {
+                $this->privateKey = $params['private_key'];
+                $this->publicKey = $this->derivePublicKey($params['private_key']);
 
-            return [
-                'private_key' => $this->privateKey,
-                'public_key' => $this->publicKey,
-                'npub' => $this->toBech32($this->publicKey, 'npub'),
-            ];
-        }
+                return [
+                    'private_key' => $this->privateKey,
+                    'public_key' => $this->publicKey,
+                    'npub' => $this->toBech32($this->publicKey, 'npub'),
+                ];
+            }
 
-        // Handle bech32 nsec
-        if (isset($params['nsec'])) {
-            $this->privateKey = $this->fromBech32($params['nsec']);
-            $this->publicKey = $this->derivePublicKey($this->privateKey);
+            // Handle bech32 nsec
+            if (isset($params['nsec'])) {
+                $this->privateKey = $this->fromBech32($params['nsec']);
+                $this->publicKey = $this->derivePublicKey($this->privateKey);
 
-            return [
-                'private_key' => $this->privateKey,
-                'public_key' => $this->publicKey,
-                'npub' => $this->toBech32($this->publicKey, 'npub'),
-            ];
+                return [
+                    'private_key' => $this->privateKey,
+                    'public_key' => $this->publicKey,
+                    'npub' => $this->toBech32($this->publicKey, 'npub'),
+                ];
+            }
+        } catch (\RuntimeException $e) {
+            return ['error' => $e->getMessage()];
         }
 
         // Handle public key only (read-only)
@@ -110,7 +114,12 @@ class Auth implements Authenticable
     {
         // Generate random 32 bytes for private key
         $privateKey = bin2hex(random_bytes(32));
-        $publicKey = $this->derivePublicKey($privateKey);
+
+        try {
+            $publicKey = $this->derivePublicKey($privateKey);
+        } catch (\RuntimeException $e) {
+            return ['error' => $e->getMessage()];
+        }
 
         return [
             'private_key' => $privateKey,
@@ -121,29 +130,26 @@ class Auth implements Authenticable
     }
 
     /**
-     * Derive public key from private key.
-     * Uses secp256k1 curve.
+     * Derive public key from private key. Uses the secp256k1 curve.
+     *
+     * @throws \RuntimeException  Always. There is no secp256k1 implementation
+     *                            wired in — no PHP core function does this,
+     *                            and no such extension can be assumed present.
+     *                            There is deliberately no fallback either: a
+     *                            hash of the private key is not a public key
+     *                            on this curve, so returning one would mint
+     *                            an npub that isn't cryptographically related
+     *                            to the private key it came from — wrong in
+     *                            a way that looks right rather than failing
+     *                            visibly. Wire in a real secp256k1 library
+     *                            (e.g. kornrunner/secp256k1, a pure-PHP
+     *                            implementation) before this class is usable.
      */
     protected function derivePublicKey(string $privateKey): string
     {
-        // This requires a secp256k1 library
-        // For production, use simplito/elliptic-php or similar
-        if (function_exists('secp256k1_ec_pubkey_create')) {
-            $context = secp256k1_context_create(SECP256K1_CONTEXT_SIGN);
-            $privateKeyBin = hex2bin($privateKey);
-            $publicKey = null;
-            secp256k1_ec_pubkey_create($context, $publicKey, $privateKeyBin);
-
-            // Get x-only public key (32 bytes)
-            $serialized = '';
-            secp256k1_ec_pubkey_serialize($context, $serialized, $publicKey, SECP256K1_EC_COMPRESSED);
-
-            return substr(bin2hex($serialized), 2); // Remove 02/03 prefix
-        }
-
-        // Fallback: require external library
-        // In production, this would use the elliptic curve library
-        return hash('sha256', $privateKey); // Placeholder - NOT SECURE
+        throw new \RuntimeException(
+            'No secp256k1 implementation available. Nostr key derivation requires a real secp256k1 library.'
+        );
     }
 
     /**

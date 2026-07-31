@@ -21,16 +21,12 @@ class Auth implements Authenticable
 
     private const API_URL = 'https://bsky.social/xrpc';
 
-    private string $identifier;
-
-    private string $appPassword;
-
     private ?string $pdsUrl = null;
 
-    public function __construct(string $identifier = '', string $appPassword = '')
-    {
-        $this->identifier = $identifier;
-        $this->appPassword = $appPassword;
+    public function __construct(
+        private readonly string $identifier = '',
+        private readonly string $appPassword = '',
+    ) {
     }
 
     public static function identifier(): string

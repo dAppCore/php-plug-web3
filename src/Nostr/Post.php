@@ -113,7 +113,11 @@ class Post implements Postable
         $event['id'] = $this->calculateEventId($event);
 
         // Sign the event
-        $event['sig'] = $this->signEvent($event['id']);
+        try {
+            $event['sig'] = $this->signEvent($event['id']);
+        } catch (\RuntimeException $e) {
+            return $this->error($e->getMessage());
+        }
 
         // Publish to relays via HTTP relay (for environments without WebSocket)
         // In production, this would use WebSocket connections
@@ -146,26 +150,33 @@ class Post implements Postable
     }
 
     /**
-     * Sign event with private key.
+     * Sign event with private key. Schnorr signature over secp256k1.
+     *
+     * @throws \RuntimeException  Always. There is no secp256k1 implementation
+     *                            wired in — no PHP core function does this.
+     *                            There is deliberately no fallback: an HMAC
+     *                            is not a Schnorr signature, so relays would
+     *                            reject the event (or worse, a relay that
+     *                            doesn't check would accept an event that
+     *                            isn't actually signed by this key). Wire in
+     *                            a real secp256k1 library (e.g.
+     *                            kornrunner/secp256k1) before publishing.
      */
     protected function signEvent(string $eventId): string
     {
-        // Schnorr signature over secp256k1
-        // In production, use a proper library
-        if (function_exists('secp256k1_schnorrsig_sign')) {
-            $context = secp256k1_context_create(SECP256K1_CONTEXT_SIGN);
-            $signature = null;
-            secp256k1_schnorrsig_sign($context, $signature, hex2bin($eventId), hex2bin($this->privateKey));
-
-            return bin2hex($signature);
-        }
-
-        // Placeholder - NOT SECURE, use proper library
-        return hash_hmac('sha256', $eventId, $this->privateKey);
+        throw new \RuntimeException(
+            'No secp256k1 implementation available. Nostr event signing requires a real secp256k1 library.'
+        );
     }
 
     /**
      * Publish event to relays.
+     *
+     * There is no WebSocket client here, so this goes through nostr.wine's
+     * HTTP-to-relay bridge rather than connecting to $relays directly. The
+     * configured relay list is forwarded as a hint for the bridge to
+     * broadcast to (previously it was collected via withRelays() and then
+     * silently dropped — PHPStan's "written, never read" caught it).
      */
     protected function publishToRelays(array $event): array
     {
@@ -174,6 +185,7 @@ class Post implements Postable
         // Use nostr.wine HTTP API as fallback
         $response = $this->http()->post('https://nostr.wine/api/v1/events', [
             'event' => $event,
+            'relays' => $this->relays,
         ]);
 
         if ($response->successful()) {

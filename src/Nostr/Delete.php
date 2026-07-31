@@ -90,22 +90,61 @@ class Delete implements Deletable
         $event['id'] = hash('sha256', $serialized);
 
         // Sign the event
-        $event['sig'] = $this->signEvent($event['id']);
+        try {
+            $event['sig'] = $this->signEvent($event['id']);
+        } catch (\RuntimeException $e) {
+            return $this->error($e->getMessage());
+        }
+
+        // The event was built and signed but never actually sent anywhere —
+        // this used to return ok() at this point regardless, which reports
+        // success for a deletion request that no relay ever received.
+        $result = $this->publishToRelays($event);
 
         // Note: This is a soft delete - relays may ignore it
         return $this->ok([
             'deletion_event_id' => $event['id'],
             'deleted_event_id' => $id,
+            'relay_results' => $result,
             'note' => 'Deletion is a request; relays may not honour it',
         ]);
     }
 
     /**
-     * Sign event with private key.
+     * Sign event with private key. Schnorr signature over secp256k1.
+     *
+     * @throws \RuntimeException  Always. There is no secp256k1 implementation
+     *                            wired in — no PHP core function does this.
+     *                            There is deliberately no fallback: an HMAC
+     *                            is not a Schnorr signature, so relays would
+     *                            reject the event. Wire in a real secp256k1
+     *                            library (e.g. kornrunner/secp256k1) before
+     *                            publishing.
      */
     protected function signEvent(string $eventId): string
     {
-        // Placeholder - use proper Schnorr signing in production
-        return hash_hmac('sha256', $eventId, $this->privateKey);
+        throw new \RuntimeException(
+            'No secp256k1 implementation available. Nostr event signing requires a real secp256k1 library.'
+        );
+    }
+
+    /**
+     * Publish the deletion event to relays.
+     *
+     * Mirrors Post::publishToRelays() — there is no WebSocket client here,
+     * so this goes through nostr.wine's HTTP-to-relay bridge, forwarding the
+     * configured relay list as a broadcast hint.
+     *
+     * @param  array<string, mixed>  $event
+     * @return array<string, string>
+     */
+    protected function publishToRelays(array $event): array
+    {
+        $response = $this->http()->post('https://nostr.wine/api/v1/events', [
+            'event' => $event,
+            'relays' => $this->relays,
+        ]);
+
+        return ['nostr.wine' => $response->successful() ? 'ok' : 'failed'];
     }
 }

@@ -16,5 +16,9 @@
     "prefer-stable": true,
     "replace": {
         "core/php-plug-web3": "self.version"
+    },
+    "require-dev": {
+        "laravel/pint": "^1.30",
+        "phpstan/phpstan": "^2.2"
     }
 }

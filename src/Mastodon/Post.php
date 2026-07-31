@@ -47,7 +47,7 @@ class Post implements Postable
 
         // Handle media
         if ($media->isNotEmpty()) {
-            $mediaUploader = (new Media)
+            $mediaUploader = (new Media())
                 ->withToken($this->getToken())
                 ->forInstance($this->instanceUrl);
 

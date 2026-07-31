@@ -77,7 +77,7 @@ class Post implements Postable
 
         // Handle media embeds
         if ($media->isNotEmpty()) {
-            $mediaUploader = (new Media)->withToken($this->getToken());
+            $mediaUploader = (new Media())->withToken($this->getToken());
 
             if ($this->pdsUrl) {
                 $mediaUploader->withPds($this->pdsUrl);

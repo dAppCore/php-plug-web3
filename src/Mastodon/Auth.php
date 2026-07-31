@@ -19,24 +19,15 @@ class Auth implements Authenticable
     use BuildsResponse;
     use UsesHttp;
 
-    private string $instanceUrl;
-
-    private string $clientId;
-
-    private string $clientSecret;
-
-    private string $redirectUri;
+    private readonly string $instanceUrl;
 
     public function __construct(
         string $instanceUrl = '',
-        string $clientId = '',
-        string $clientSecret = '',
-        string $redirectUri = ''
+        private readonly string $clientId = '',
+        private readonly string $clientSecret = '',
+        private readonly string $redirectUri = '',
     ) {
         $this->instanceUrl = rtrim($instanceUrl, '/');
-        $this->clientId = $clientId;
-        $this->clientSecret = $clientSecret;
-        $this->redirectUri = $redirectUri;
     }
 
     public static function identifier(): string
